@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WIN5 4分類カード（オッズ基準）</title>
+<style>
+  :root{
+    --bg:#ffffff; --surface:#f4f4f5; --surface-muted:#fafafa;
+    --text:#18181b; --muted:#71717a; --border:#e4e4e7; --accent:#2563eb;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#18181b; --surface:#27272a; --surface-muted:#1f1f22;
+      --text:#fafafa; --muted:#a1a1aa; --border:#3f3f46; --accent:#60a5fa;
+    }
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:12px;
+    font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+    background:var(--bg); color:var(--text);
+  }
+  h1{font-size:16px; margin:0 0 2px;}
+  .note{font-size:11px; color:var(--muted); margin-bottom:12px;}
+  .race-title{font-size:14px; font-weight:700; margin:16px 0 5px;}
+  .grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px;}
+  .cell{
+    border:1px solid var(--border); border-radius:8px; padding:5px 6px; min-width:0;
+    background:var(--surface);
+  }
+  .cell.low{background:var(--surface-muted);}
+  .cell h3{font-size:10px; font-weight:400; color:var(--muted); margin:0 0 3px;}
+  .horse{font-size:10px; line-height:1.65; white-space:nowrap;}
+  .horse .rank{font-size:9px; color:var(--muted);}
+  .horse .odds{font-size:9px; color:var(--muted);}
+  .horse .chip{color:var(--accent); font-weight:700;}
+  .horse .neg{color:#dc2626; font-weight:700;}
+  .empty{font-size:10px; line-height:1.65;}
+  .comment{
+    font-size:11px; line-height:1.6; margin-top:6px;
+    border-left:3px solid var(--accent); padding:2px 0 2px 8px;
+  }
+  .comment .label{font-weight:700;}
+</style>
+</head>
+<body>
+
+<h1 id="page-title"></h1>
+<div class="note" id="page-note"></div>
+<div id="cards"></div>
+
+<script>
+// ===== データ =====
+// score: WIN5スコア / odds: 単勝オッズ / orank: 単勝人気順位（1〜3位=人気、4位以下=穴）
+// pop: 予想印ランキング順位（参考・分類には使わない） / orank: 単勝人気順位（参考）
+// dm2/dm3: 指数2・指数3の該当 / neg: 消 / axis: 軸
+// 分類（高スコア=2.0以上、低スコア=1.5以下 × 人気/穴）は orank から自動判定する。
+// スコア0以下の馬は載せない。
+const ODDS_TIME = "12/6 0:09頃";
+const RACES = [
+ {
+  "title": "① 中山10R 市川S",
+  "comment": "スコア首位は3リフレックス（4.5）。9エアトベーレ（4.0）・16チャーリー（3.5）と上位3頭がそろってDM両方該当で、印1〜3位とも一致する。買い目はこの3頭。16頭・ハンデ・雨で荒れ度は高いが、上位の厚みはDMで増した。",
+  "horses": [
+   {
+    "no": 3,
+    "name": "リフレックス",
+    "score": 4.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 3,
+    "odds": 5.4,
+    "orank": 2
+   },
+   {
+    "no": 9,
+    "name": "エアトベーレ",
+    "score": 4,
+    "dm2": true,
+    "dm3": true,
+    "pop": 1,
+    "odds": 6.6,
+    "orank": 4
+   },
+   {
+    "no": 16,
+    "name": "チャーリー",
+    "score": 3.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 2,
+    "odds": 4.0,
+    "orank": 1
+   },
+   {
+    "no": 10,
+    "name": "リアライズグリント",
+    "score": 2.5,
+    "dm2": false,
+    "dm3": true,
+    "pop": 4,
+    "odds": 6.5,
+    "orank": 3
+   },
+   {
+    "no": 5,
+    "name": "コパノヴィンセント",
+    "score": 2,
+    "dm2": false,
+    "dm3": false,
+    "pop": 15,
+    "odds": 44.1,
+    "orank": 14
+   },
+   {
+    "no": 6,
+    "name": "トルショー",
+    "score": 2,
+    "dm2": false,
+    "dm3": false,
+    "pop": 10,
+    "odds": 37.8,
+    "orank": 12
+   },
+   {
+    "no": 11,
+    "name": "ラオラシオン",
+    "score": 2,
+    "dm2": false,
+    "dm3": false,
+    "pop": 9,
+    "odds": 9.7,
+    "orank": 5
+   },
+   {
+    "no": 7,
+    "name": "ブルータス",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 7,
+    "odds": 16.7,
+    "orank": 6
+   },
+   {
+    "no": 13,
+    "name": "チギリ",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 8,
+    "odds": 17.5,
+    "orank": 7
+   },
+   {
+    "no": 1,
+    "name": "タイセイアディクト",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 12,
+    "odds": 18.5,
+    "orank": 8
+   },
+   {
+    "no": 2,
+    "name": "エラン",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 11,
+    "odds": 24.1,
+    "orank": 10
+   },
+   {
+    "no": 4,
+    "name": "ハッスルダンク",
+    "score": 1,
+    "dm2": true,
+    "dm3": false,
+    "pop": 14,
+    "odds": 44.4,
+    "orank": 15,
+    "neg": true
+   },
+   {
+    "no": 14,
+    "name": "メイショウシナノ",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 6,
+    "odds": 18.9,
+    "orank": 9
+   }
+  ]
+ },
+ {
+  "title": "② 中京10R 志摩特別",
+  "comment": "9イージーライダー（4.5）が首位のまま。ただしDM両方の3.0が3頭（11ストップザタイム・4アンダーザライト・5デイジー）並んで差は1.5に縮み、軸からは外して3頭買い。印1位はストップザタイム。12頭立てで荒れ条件は雨のみ。",
+  "horses": [
+   {
+    "no": 9,
+    "name": "イージーライダー",
+    "score": 4.5,
+    "dm2": true,
+    "dm3": false,
+    "pop": 3,
+    "odds": 2.8,
+    "orank": 1
+   },
+   {
+    "no": 4,
+    "name": "アンダーザライト",
+    "score": 3,
+    "dm2": true,
+    "dm3": true,
+    "pop": 2,
+    "odds": 6.5,
+    "orank": 3
+   },
+   {
+    "no": 5,
+    "name": "デイジー",
+    "score": 3,
+    "dm2": true,
+    "dm3": true,
+    "pop": 3,
+    "odds": 10.9,
+    "orank": 5
+   },
+   {
+    "no": 11,
+    "name": "ストップザタイム",
+    "score": 3,
+    "dm2": true,
+    "dm3": true,
+    "pop": 1,
+    "odds": 5.1,
+    "orank": 2
+   },
+   {
+    "no": 10,
+    "name": "ミッキースターダム",
+    "score": 2,
+    "dm2": false,
+    "dm3": true,
+    "pop": 5,
+    "odds": 8.9,
+    "orank": 4
+   },
+   {
+    "no": 3,
+    "name": "クールデイトナ",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 6,
+    "odds": 12.4,
+    "orank": 7
+   },
+   {
+    "no": 8,
+    "name": "ランドプリメーロ",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 11,
+    "odds": 26.8,
+    "orank": 10
+   }
+  ]
+ },
+ {
+  "title": "③ 阪神11R りんくうS",
+  "comment": "11ショウナンアビアス（4.0）が首位。6ファムエレガンテ（3.0）は印1位でDM両方、3メイショウホウレン（2.5）が続く。ハンデ・ダ1200・16頭・雨で荒れ度は高く、印はファムエレガンテに断然集中。DMなし版で買った15グランフォーブル・7エコロエイトはDM圏外で後退した。",
+  "horses": [
+   {
+    "no": 11,
+    "name": "ショウナンアビアス",
+    "score": 4,
+    "dm2": true,
+    "dm3": false,
+    "pop": 4,
+    "odds": 8.1,
+    "orank": 4
+   },
+   {
+    "no": 6,
+    "name": "ファムエレガンテ",
+    "score": 3,
+    "dm2": true,
+    "dm3": true,
+    "pop": 1,
+    "odds": 5.5,
+    "orank": 1
+   },
+   {
+    "no": 3,
+    "name": "メイショウホウレン",
+    "score": 2.5,
+    "dm2": true,
+    "dm3": false,
+    "pop": 2,
+    "odds": 6.5,
+    "orank": 2
+   },
+   {
+    "no": 1,
+    "name": "ムーヴ",
+    "score": 2,
+    "dm2": false,
+    "dm3": true,
+    "pop": 7,
+    "odds": 17.9,
+    "orank": 9
+   },
+   {
+    "no": 15,
+    "name": "グランフォーブル",
+    "score": 2,
+    "dm2": false,
+    "dm3": false,
+    "pop": 11,
+    "odds": 29.0,
+    "orank": 13
+   },
+   {
+    "no": 7,
+    "name": "エコロエイト",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 13,
+    "odds": 33.8,
+    "orank": 15
+   },
+   {
+    "no": 14,
+    "name": "グッジョブ",
+    "score": 1,
+    "dm2": false,
+    "dm3": true,
+    "pop": 15,
+    "odds": 30.3,
+    "orank": 14,
+    "neg": true
+   },
+   {
+    "no": 2,
+    "name": "ゲッティヴィラ",
+    "score": 0.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 9,
+    "odds": 26.0,
+    "orank": 11,
+    "neg": true
+   },
+   {
+    "no": 5,
+    "name": "プレゼンティーア",
+    "score": 0.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 12,
+    "odds": 28.8,
+    "orank": 12
+   }
+  ]
+ },
+ {
+  "title": "④ 中山11R ラピスラズリS",
+  "comment": "首位は4レッドエヴァンス（4.0・印1位）、10ロジケープ（3.5・印2位）とDMで上位が上がったが、3位以下は2.5〜1.0に8頭が密集し、5レースで最も平坦な低スコア枠のまま。1ロードフォアエース（2.0）は消ながら指数・指数2・調教・適性の4材料で例外候補。10頭に広げた枠。",
+  "horses": [
+   {
+    "no": 4,
+    "name": "レッドエヴァンス",
+    "score": 4,
+    "dm2": true,
+    "dm3": true,
+    "pop": 1,
+    "odds": 5.4,
+    "orank": 1
+   },
+   {
+    "no": 10,
+    "name": "ロジケープ",
+    "score": 3.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 2,
+    "odds": 6.4,
+    "orank": 3
+   },
+   {
+    "no": 2,
+    "name": "カンシン",
+    "score": 2.5,
+    "dm2": true,
+    "dm3": false,
+    "pop": 9,
+    "odds": 7.8,
+    "orank": 5
+   },
+   {
+    "no": 5,
+    "name": "ヒシアイラ",
+    "score": 2.5,
+    "dm2": false,
+    "dm3": true,
+    "pop": 3,
+    "odds": 7.4,
+    "orank": 4
+   },
+   {
+    "no": 1,
+    "name": "ロードフォアエース",
+    "score": 2,
+    "dm2": true,
+    "dm3": false,
+    "pop": 4,
+    "odds": 6.0,
+    "orank": 2,
+    "neg": true
+   },
+   {
+    "no": 6,
+    "name": "マサノカナリア",
+    "score": 2,
+    "dm2": false,
+    "dm3": false,
+    "pop": 12,
+    "odds": 25.0,
+    "orank": 10
+   },
+   {
+    "no": 9,
+    "name": "ブラックチャリス",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 6,
+    "odds": 14.6,
+    "orank": 9
+   },
+   {
+    "no": 15,
+    "name": "エコロレジーナ",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 8,
+    "odds": 41.3,
+    "orank": 12
+   },
+   {
+    "no": 16,
+    "name": "タマモイカロス",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 10,
+    "odds": 30.6,
+    "orank": 11
+   },
+   {
+    "no": 7,
+    "name": "カウスリップ",
+    "score": 1,
+    "dm2": false,
+    "dm3": true,
+    "pop": 5,
+    "odds": 11.1,
+    "orank": 7
+   },
+   {
+    "no": 13,
+    "name": "ロードトレイル",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 11,
+    "odds": 46.3,
+    "orank": 13
+   },
+   {
+    "no": 12,
+    "name": "メイショウヨゾラ",
+    "score": 0.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 7,
+    "odds": 9.7,
+    "orank": 6
+   }
+  ]
+ },
+ {
+  "title": "⑤ 中京11R チャンピオンズC",
+  "comment": "10ロードクロンヌ（6.5）がDM両方で抜けた軸。2位7ラムジェット（4.5）はDM圏外。11ミッキーファイト（3.5）は印ptが断然だがDMは圏外で、印とDMの評価が割れる。16ムルソー（3.5）もDM両方で浮上した。",
+  "horses": [
+   {
+    "no": 10,
+    "name": "ロードクロンヌ",
+    "score": 6.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 4,
+    "odds": 11.4,
+    "orank": 5
+   },
+   {
+    "no": 7,
+    "name": "ラムジェット",
+    "score": 4.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 9,
+    "odds": 45.7,
+    "orank": 11
+   },
+   {
+    "no": 11,
+    "name": "ミッキーファイト",
+    "score": 3.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 1,
+    "odds": 2.1,
+    "orank": 1,
+    "axis": true
+   },
+   {
+    "no": 15,
+    "name": "ルヴァレドクール",
+    "score": 3.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 7,
+    "odds": 51.0,
+    "orank": 12
+   },
+   {
+    "no": 13,
+    "name": "ダブルハートボンド",
+    "score": 3.5,
+    "dm2": true,
+    "dm3": false,
+    "pop": 2,
+    "odds": 5.7,
+    "orank": 2
+   },
+   {
+    "no": 16,
+    "name": "ムルソー",
+    "score": 3.5,
+    "dm2": true,
+    "dm3": true,
+    "pop": 6,
+    "odds": 28.3,
+    "orank": 8
+   },
+   {
+    "no": 5,
+    "name": "シルバーレシオ",
+    "score": 2.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 3,
+    "odds": 6.7,
+    "orank": 3
+   },
+   {
+    "no": 2,
+    "name": "ドンインザムード",
+    "score": 2.5,
+    "dm2": false,
+    "dm3": true,
+    "pop": 11,
+    "odds": 37.6,
+    "orank": 9
+   },
+   {
+    "no": 12,
+    "name": "ウィルソンテソーロ",
+    "score": 2,
+    "dm2": true,
+    "dm3": false,
+    "pop": 5,
+    "odds": 8.2,
+    "orank": 4
+   },
+   {
+    "no": 14,
+    "name": "ハピ",
+    "score": 2,
+    "dm2": false,
+    "dm3": true,
+    "pop": 12,
+    "odds": 89.1,
+    "orank": 13
+   },
+   {
+    "no": 1,
+    "name": "ヴァルツァーシャル",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 10,
+    "odds": 39.3,
+    "orank": 10
+   },
+   {
+    "no": 4,
+    "name": "パイロマンサー",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 8,
+    "odds": 24.1,
+    "orank": 7
+   },
+   {
+    "no": 8,
+    "name": "ペリエール",
+    "score": 1.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 13,
+    "odds": 19.8,
+    "orank": 6
+   },
+   {
+    "no": 3,
+    "name": "テンカジョウ",
+    "score": 1,
+    "dm2": false,
+    "dm3": false,
+    "pop": 14,
+    "odds": 102.9,
+    "orank": 14
+   },
+   {
+    "no": 9,
+    "name": "バトルクライ",
+    "score": 0.5,
+    "dm2": false,
+    "dm3": false,
+    "pop": 15,
+    "odds": 128.0,
+    "orank": 15
+   }
+  ]
+ }
+];
+
+// ===== 描画 =====
+const PAGE_TITLE = "12/6 WIN5 4分類カード（オッズ基準・DM版）";
+document.getElementById("page-title").textContent = PAGE_TITLE;
+document.getElementById("page-note").textContent =
+  "人気分け＝単勝オッズの強グループ（1番人気の2.5倍以内）／ オッズは" + ODDS_TIME + "取得・netkeiba／ 頭の数字＝スコア順位・馬番、②③＝指数2・3、馬名は7文字まで表示";
+
+function shortName(name){
+  return name.length > 7 ? name.slice(0, 7) + "…" : name;
+}
+
+function addRanks(horses){
+  const sorted = [...horses].sort((a, b) => b.score - a.score);
+  sorted.forEach((h, i) => {
+    h.rank = (i > 0 && sorted[i - 1].score === h.score) ? sorted[i - 1].rank : i + 1;
+  });
+}
+
+// 強グループ: 単勝オッズが1番人気の2.5倍以内の馬（このデータに載っている馬の中で判定）
+// グループの頭数でレースの形を付ける: 1頭=1強 / 2頭=2強 / 3頭=3強 / 4頭以上=混戦
+function raceShape(horses){
+  const fav = Math.min(...horses.map(h => h.odds));
+  const n = horses.filter(h => h.odds <= fav * 2.5).length;
+  return n === 1 ? "1強" : n === 2 ? "2強" : n === 3 ? "3強" : "混戦";
+}
+function quadrant(h, fav){
+  const hi = h.score >= 2.0;
+  const pop = h.odds <= fav * 2.5;
+  if (hi && pop)  return "hp";
+  if (hi && !pop) return "ha";
+  if (!hi && pop) return "lp";
+  return "la";
+}
+
+function horseLine(h){
+  let chips = "";
+  if (h.dm2) chips += "②";
+  if (h.dm3) chips += "③";
+  if (chips) chips = ' <span class="chip">' + chips + "</span>";
+  const neg = h.neg ? ' <span class="neg">（消）</span>' : "";
+  const axis = h.axis ? "【軸】" : "";
+  return '<div class="horse"><span class="rank">' + h.rank + "位" + h.no + "</span> "
+       + shortName(h.name) + " " + h.score.toFixed(1) + chips + neg + axis
+       + ' <span class="odds">' + h.odds.toFixed(1) + "倍</span></div>";
+}
+
+function cell(label, list, low){
+  const inner = list.length
+    ? list.map(horseLine).join("")
+    : '<div class="empty">―</div>';
+  return '<div class="cell' + (low ? " low" : "") + '"><h3>' + label + "</h3>" + inner + "</div>";
+}
+
+const QUADS = [
+  ["hp", "高スコア×人気", false],
+  ["ha", "高スコア×穴",   false],
+  ["lp", "低スコア×人気", true],
+  ["la", "低スコア×穴",   true]
+];
+
+let html = "";
+for (const race of RACES){
+  addRanks(race.horses);
+  const fav = Math.min(...race.horses.map(h => h.odds));
+  const groups = {hp: [], ha: [], lp: [], la: []};
+  for (const h of race.horses) groups[quadrant(h, fav)].push(h);
+  for (const k in groups){
+    groups[k].sort((a, b) => b.score - a.score || a.rank - b.rank || a.no - b.no);
+  }
+  html += '<div class="race-title">' + race.title + "【" + raceShape(race.horses) + "】</div>";
+  html += '<div class="grid">'
+        + QUADS.map(([k, label, low]) => cell(label, groups[k], low)).join("")
+        + "</div>";
+  if (race.comment){
+    html += '<div class="comment"><span class="label">たれ蔵の考察：</span>' + race.comment + "</div>";
+  }
+}
+document.getElementById("cards").innerHTML = html;
+</script>
+
+</body>
+</html>
